@@ -1,6 +1,7 @@
 /* Cranberry hero card for Home Assistant. No build step, no dependencies. */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const TAG = 'cranberry-hero-card';
+const PHONE_WIDTH = 520; // below this card width the phone layout is used
 
 /* ---------- Colours ---------- */
 const TONES = {
@@ -52,12 +53,6 @@ const DEFAULTS = {
   max_pills_phone: 2,
   glass: 100,
   glass_phone: 50,
-  height: 248,
-  height_phone: 290,
-  title_size: 50,
-  title_size_phone: 37,
-  radius: 28,
-  phone_width: 520,
   shadow: true,
   sample: 'off'
 };
@@ -170,10 +165,7 @@ const schemaFor = (c) => [
   { type: 'expandable', name: 'look', title: 'Look', icon: 'mdi:palette', flatten: true, schema: [
     sel('show_date', { boolean: {} }), sel('shadow', { boolean: {} }),
     row(box('max_pills', 0, 6), box('max_pills_phone', 0, 4)),
-    number('glass', 0, 100, '%', 5), number('glass_phone', 0, 100, '%', 5),
-    row(box('height', 160, 480, 'px'), box('height_phone', 200, 480, 'px')),
-    row(box('title_size', 24, 72, 'px'), box('title_size_phone', 20, 56, 'px')),
-    row(box('radius', 0, 48, 'px'), box('phone_width', 320, 800, 'px'))
+    number('glass', 0, 100, '%', 5), number('glass_phone', 0, 100, '%', 5)
   ] }
 ];
 
@@ -186,9 +178,7 @@ const LABELS = {
   snooze: 'Remind me again after', done_states: 'States that mean done', from_time: 'Show from',
   all_day: 'Text for all-day events', as_headline: 'Use as headline', people: 'People to check',
   show_date: 'Show the date', shadow: 'Shadow', max_pills: 'Small labels', max_pills_phone: 'Small labels on phone',
-  glass: 'Fluted glass', glass_phone: 'Fluted glass on phone', height: 'Height', height_phone: 'Height on phone',
-  title_size: 'Headline size', title_size_phone: 'Headline size on phone', radius: 'Rounded corners',
-  phone_width: 'Phone layout below this width'
+  glass: 'Fluted glass', glass_phone: 'Fluted glass on phone',
 };
 const HELPERS = {
   sample: 'Handy while you have no devices yet. Set it back to Off when you are done.',
@@ -301,22 +291,87 @@ class CranberryHeroCard extends HTMLElement {
 
   get hass() { return this._hass; }
 
-  getCardSize() { return Math.max(3, Math.round(num(this._config?.height, 248) / 50)); }
+  getCardSize() { return 5; }
   getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 6 }; }
 
   connectedCallback() {
     this._timer = setInterval(() => this._sync(), 20000);
     this._resize = new ResizeObserver(([e]) => {
-      const phone = e.contentRect.width > 0 && e.contentRect.width < num(this._config?.phone_width, 520);
+      const phone = e.contentRect.width > 0 && e.contentRect.width < PHONE_WIDTH;
       if (phone !== this._phone) { this._phone = phone; this._render(); }
+      this._fit();
     });
     this._resize.observe(this);
+    const grid = this.parentElement?.closest('.card')?.parentElement;
+    if (grid) {
+      this._neighbours = new MutationObserver(() => this._fit());
+      this._neighbours.observe(grid, { childList: true, subtree: true, attributeFilter: ['style', 'class'] });
+    }
     this._sync();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
     this._resize?.disconnect();
+    this._neighbours?.disconnect();
+    if (this._cell) this._cell.style.gridRow = '';
+    this._cell = null;
+  }
+
+  /* In a sections view, cards with a fixed number of rows only stack beside this card
+     if it spans those rows too. The rows then grow to the larger of the two sides. */
+  _fit() {
+    const cell = this.parentElement?.closest('.card'), grid = cell?.parentElement;
+    if (!grid || cell.classList.contains('fit-rows') || !cell.offsetWidth) return;
+    const css = getComputedStyle(grid);
+    if (css.display !== 'grid') return;
+    const cols = css.gridTemplateColumns.split(' ').length;
+    const rowGap = parseFloat(css.rowGap) || 0;
+    const read = (el, name) => parseInt(el.style.getPropertyValue(name), 10) || 0;
+    const width = (el) => (el.classList.contains('full-width') ? cols : Math.min(read(el, '--column-size') || 1, cols));
+    const cards = [...grid.querySelectorAll(':scope > .card')].filter((el) => el === cell || el.offsetWidth);
+    const at = cards.indexOf(cell);
+    let span = 1;
+
+    // Cards to the left of this one, on the same line
+    let used = 0;
+    for (const el of cards.slice(0, at).filter((x) => x.offsetTop === cell.offsetTop)) {
+      span = Math.max(span, read(el, '--row-size') || 1);
+      used += width(el);
+    }
+
+    // Cards to the right: keep stacking lines until they are as tall as this card's own content
+    const free = cols - used - width(cell), need = this._contentHeight();
+    let tall = 0, rows = 0, i = at + 1;
+    while (free > 0 && !used && i < cards.length && tall < need) {
+      let left = free, lineRows = 0, lineTall = 0, auto = false;
+      while (i < cards.length && width(cards[i]) <= left) {
+        const n = read(cards[i], '--row-size');
+        if (!n) auto = true;
+        left -= width(cards[i]);
+        lineRows = Math.max(lineRows, n || 1);
+        lineTall = Math.max(lineTall, cards[i].offsetHeight);
+        i++;
+      }
+      if (!lineRows) break;
+      rows += lineRows;
+      tall += lineTall + rowGap;
+      if (auto) break;
+    }
+    const value = `span ${Math.max(span, rows)}`;
+    if (this._cell !== cell || this._span !== value) {
+      this._cell = cell;
+      this._span = value;
+      cell.style.gridRow = value;
+    }
+  }
+
+  _contentHeight() {
+    const card = this.shadowRoot.querySelector('ha-card');
+    if (!card) return 0;
+    const css = getComputedStyle(card), kids = [...card.children].filter((el) => !el.matches('.glass'));
+    return kids.reduce((sum, el) => sum + el.offsetHeight, 0) + (parseFloat(css.rowGap) || 0) * (kids.length - 1)
+      + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
   }
 
   /* ----- helpers ----- */
@@ -552,7 +607,7 @@ class CranberryHeroCard extends HTMLElement {
       clips += `<clipPath id="k${i}"><rect x="${x}" width="${w + 0.5}" height="268"/></clipPath>`;
       ribs += `<g clip-path="url(#k${i})"><circle cx="${81 + d}" cy="196" r="130" fill="url(#g3)"/><circle cx="${221 + d}" cy="86" r="150" fill="url(#g1)"/><circle cx="${291 + d}" cy="232" r="120" fill="url(#g2)"/><rect x="${x}" width="${w}" height="268" fill="url(#rib)"/></g>`;
     }
-    return `<svg class="glass" viewBox="0 0 460 268" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" style="opacity:${(0.2 + 0.8 * s).toFixed(2)};right:${phone ? -165 : 0}px"><defs>${blob('g1', t.a)}${blob('g2', t.b)}${blob('g3', t.c)}<linearGradient id="rib"><stop offset="0" stop-color="#fff" stop-opacity="${(0.13 * s).toFixed(3)}"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${(0.14 * s).toFixed(3)}"/></linearGradient><linearGradient id="fade"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/></linearGradient><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="460" height="268"><rect width="460" height="268" fill="url(#fade)"/></mask>${clips}</defs><g mask="url(#m)">${ribs}</g></svg>`;
+    return `<svg class="glass" viewBox="0 0 460 268" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" style="opacity:${(0.2 + 0.8 * s).toFixed(2)};right:${phone ? -165 : 0}px"><defs>${blob('g1', t.a)}${blob('g2', t.b)}${blob('g3', t.c)}<linearGradient id="rib"><stop offset="0" stop-color="#fff" stop-opacity="${(0.13 * s).toFixed(3)}"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${(0.14 * s).toFixed(3)}"/></linearGradient>${clips}</defs>${ribs}</svg>`;
   }
 
   _render() {
@@ -566,7 +621,7 @@ class CranberryHeroCard extends HTMLElement {
     const view = {
       phone, t, date: c.show_date ? this._date() : '', title: top ? top.title : c.calm.title, sub: top ? top.sub : c.calm.subtitle,
       button: top ? c[top.kind].button : '', pills: pills.map((p) => [iconFor(p.icon), p.pill]),
-      opts: [c.glass, c.glass_phone, c.height, c.height_phone, c.title_size, c.title_size_phone, c.radius, c.shadow]
+      opts: [c.glass, c.glass_phone, c.shadow]
     };
     this._top = top;
     this._pills = pills;
@@ -576,7 +631,7 @@ class CranberryHeroCard extends HTMLElement {
 
     const px = (a, b, d) => num(phone ? a : b, d);
     this.shadowRoot.innerHTML = `<style>${CSS}</style>
-      <ha-card class="${phone ? 'phone' : ''}" style="--bg:${t.bg};--pill:${t.pill};--h:${px(c.height_phone, c.height, 248)}px;--fs:${px(c.title_size_phone, c.title_size, 50)}px;--r:${num(c.radius, 28)}px;${c.shadow ? '' : 'box-shadow:none;'}">
+      <ha-card class="${phone ? 'phone' : ''}" style="--bg:${t.bg};--pill:${t.pill};${c.shadow ? '' : 'box-shadow:none;'}">
         ${this._glass(t, Math.min(100, Math.max(0, px(c.glass_phone, c.glass, 100))), phone)}
         <div class="top"><p class="date"></p></div>
         <div class="main"><div class="text" role="button" tabindex="0"><h2></h2><p class="sub"></p></div></div>
@@ -611,17 +666,20 @@ class CranberryHeroCard extends HTMLElement {
       b.addEventListener('click', () => this._press(this._top));
       $('.main').append(b);
     }
+    this._fit();
   }
 }
 
 const CSS = `
-  :host { display: block; height: 100%; }
+  /* As tall as its content, or as tall as what stands beside it, whichever is larger */
+  :host { display: block; height: 100%; container-type: inline-size; }
   ha-card {
-    position: relative; overflow: hidden; box-sizing: border-box; height: 100%; min-height: var(--h);
-    padding: 26px 28px 28px; border: 0; border-radius: var(--r); background: var(--bg); color: #F5F1E8;
-    display: flex; flex-direction: column; justify-content: space-between; gap: 18px; transition: background-color .6s;
+    position: relative; overflow: hidden; box-sizing: border-box; min-height: max(100%, 248px);
+    padding: 26px 28px 28px; border: 0; border-radius: 28px; background: var(--bg); color: #F5F1E8;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 24px; transition: background-color .6s;
   }
-  .glass { position: absolute; top: 0; width: 460px; height: 100%; pointer-events: none; }
+  .glass { position: absolute; top: 0; width: 460px; height: 100%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 50%); mask-image: linear-gradient(to right, transparent, #000 50%); }
   .top { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   p { margin: 0; }
   .date { margin-right: 10px; font-size: 16px; font-weight: 600; white-space: nowrap; }
@@ -636,13 +694,13 @@ const CSS = `
   .text { min-width: 0; border-radius: 10px; }
   .text[role] { cursor: pointer; }
   h2 {
-    margin: 0; font-size: var(--fs); line-height: 1.08; font-weight: 700; letter-spacing: -.015em; text-wrap: balance;
+    margin: 0; font-size: clamp(32px, 6.6cqi, 50px); line-height: 1.08; font-weight: 700; letter-spacing: -.015em; text-wrap: balance;
     overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   }
   .sub { margin-top: 8px; font-size: 18px; line-height: 24px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .act { flex: none; height: 48px; padding: 0 22px; border-radius: 24px; background: #F5F1E8; color: #28100C; white-space: nowrap; }
   :focus-visible { outline: 3px solid #F5F1E8; outline-offset: 3px; }
-  .phone { padding: 22px 20px 20px; }
+  .phone { padding: 22px 20px 20px; gap: 32px; min-height: 100%; }
   .phone .date { flex: 1 0 100%; }
   .phone .pill { gap: 6px; padding: 0 13px 0 11px; font-size: 14px; }
   .phone .main { flex-direction: column; align-items: flex-start; gap: 16px; }

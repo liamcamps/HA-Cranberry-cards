@@ -36,7 +36,9 @@ Everything is in the visual editor. You never need YAML.
 - **Show an example** previews each situation, which helps while you have no devices yet. Set it back to **Off** afterwards.
 - **What to show** sets the order. Remove anything you never want to see.
 - Each group has its own entities, texts, icon, colour and button.
-- **Look** sets the date, labels, fluted glass, height, headline size, corners and shadow, with separate values for phones.
+- **Look** sets the date, shadow, number of small labels and fluted glass strength, with separate values for phones.
+
+There are no size settings. The card is as tall as its content, and when cards stand beside it, both sides take the larger height. In a sections view, give the hero a narrower width under **Layout** to make room for cards beside it.
 
 Texts can contain `{name}`, `{time}`, `{duration}`, `{minutes}`, `{count}` and `{names}`, so you can write them in any language.
 
