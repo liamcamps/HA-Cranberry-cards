@@ -1,5 +1,5 @@
 /* Cranberry hero card for Home Assistant. No build step, no dependencies. */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const TAG = 'cranberry-hero-card';
 const PHONE_WIDTH = 520; // below this card width the phone layout is used
 
@@ -706,6 +706,97 @@ const CSS = `
   .phone .main { flex-direction: column; align-items: flex-start; gap: 16px; }
   @media (prefers-reduced-motion: reduce) { ha-card { transition: none; } }
 `;
+
+/* ---------- Bubble Card modules ---------- */
+/* Handed to Bubble Card while the page loads, so nobody has to import them by hand.
+   Same content as bubble-modules/ in HA-Cranberry-theme. */
+const MODULES = {
+  "cranberry": {
+    "name": "Cranberry",
+    "version": "1.0",
+    "creator": "liamcamps",
+    "description": "Readable text and icon colours on active cards, for the Cranberry theme.",
+    "is_global": true,
+    "code": "/* A switch-type button that is on: solid cranberry with light text */\n${(() => {\n  const c = this.config;\n  const type = c.button_type || (c.entity ? 'switch' : 'name');\n  if (c.card_type !== 'button' || type !== 'switch') return '';\n  return `\n    .is-on .bubble-background {\n      background-color: var(--cranberry-accent) !important;\n      opacity: 1 !important;\n    }\n    .is-on .bubble-name-container { color: var(--cranberry-on-accent) !important; }\n    .is-on .bubble-icon-container { background-color: var(--cranberry-on-accent) !important; }\n    .is-on .bubble-main-icon { color: var(--cranberry-accent) !important; }\n    .is-on .bubble-sub-button {\n      background-color: rgba(245, 241, 232, 0.16) !important;\n      color: var(--cranberry-on-accent) !important;\n    }\n  `;\n})()}\n/* Other active cards: only the icon gets the colour */\n${(() => {\n  const c = this.config;\n  const slider = c.card_type === 'button' && c.button_type === 'slider';\n  const fills = {\n    climate: ['--cranberry-olive', '--cranberry-on-accent'],\n    cover: ['--cranberry-quail', '--cranberry-on-quail'],\n    'media-player': ['--cranberry-accent', '--cranberry-on-accent']\n  };\n  const f = slider ? fills['media-player'] : fills[c.card_type];\n  if (!f) return '';\n  return `\n    .is-on .bubble-icon-container { background-color: var(${f[0]}) !important; }\n    .is-on .bubble-main-icon { color: var(${f[1]}) !important; }\n    .bubble-color-background { background-color: transparent !important; }\n  `;\n})()}\n/* Dimmer fill, buttons, sensor icons and section titles */\n.bubble-range-fill {\n  background-color: var(--cranberry-fill) !important;\n  opacity: 1 !important;\n}\n.bubble-media-button,\n.bubble-cover-button {\n  background-color: var(--cranberry-sub) !important;\n  color: var(--primary-text-color) !important;\n}\n.bubble-media-button .bubble-media-button-icon,\n.bubble-cover-button .bubble-cover-button-icon {\n  color: inherit !important;\n}\n.is-on .bubble-play-pause-button {\n  background-color: var(--cranberry-accent) !important;\n  color: var(--cranberry-on-accent) !important;\n  --icon-primary-color: var(--cranberry-on-accent);\n}\n${this.config.card_type === 'button' && this.config.button_type === 'state' ? `\n  .is-on .bubble-main-icon { color: var(--primary-text-color) !important; }\n` : ''}\n${this.config.card_type === 'separator' ? `\n  .bubble-container { box-shadow: none !important; }\n` : ''}\n/* The header of a pop-up looks like the card that opened it */\n${(() => {\n  const c = this.config;\n  const on = hass.states[c.entity]?.state === 'on' && (c.button_type || 'switch') === 'switch';\n  if (c.card_type !== 'pop-up' || !on) return '';\n  return `\n    .bubble-header .bubble-background {\n      background-color: var(--cranberry-accent) !important;\n      opacity: 1 !important;\n    }\n    .bubble-header .bubble-name-container { color: var(--cranberry-on-accent) !important; }\n    .bubble-header .bubble-icon-container { background-color: var(--cranberry-on-accent) !important; }\n    .bubble-header .bubble-main-icon { color: var(--cranberry-accent) !important; opacity: 1 !important; }\n    .bubble-header .bubble-sub-button {\n      background-color: rgba(245, 241, 232, 0.16) !important;\n      color: var(--cranberry-on-accent) !important;\n    }\n  `;\n})()}\n"
+  },
+  "cranberry_tile": {
+    "name": "Cranberry tile",
+    "version": "1.0",
+    "creator": "liamcamps",
+    "description": "Turns a button that is two rows high into a square tile, like the four beside the hero.",
+    "supported": [
+      "button"
+    ],
+    "editor": [
+      {
+        "name": "layout",
+        "label": "Layout",
+        "selector": {
+          "select": {
+            "mode": "dropdown",
+            "options": [
+              {
+                "label": "Big value on top, name below",
+                "value": "value"
+              },
+              {
+                "label": "Icon on top, name and state below",
+                "value": "text"
+              },
+              {
+                "label": "Only the buttons on top, name below",
+                "value": "people"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "colour",
+        "label": "Colour",
+        "selector": {
+          "select": {
+            "mode": "dropdown",
+            "options": [
+              {
+                "label": "Canvas",
+                "value": "canvas"
+              },
+              {
+                "label": "Quail",
+                "value": "weather"
+              },
+              {
+                "label": "Rose",
+                "value": "energy"
+              },
+              {
+                "label": "Olive",
+                "value": "music"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "code": "${(() => {\n  const o = this.config.cranberry_tile || {};\n  const layout = o.layout || 'value';\n  const colour = ['weather', 'energy', 'music'].includes(o.colour) ? `var(--cranberry-tile-${o.colour})` : 'var(--card-background-color)';\n  const shared = `\n    .bubble-container { background-color: ${colour} !important; border-radius: 28px !important; }\n    .bubble-background { background-color: transparent !important; border-radius: 28px !important; }\n    .bubble-content-container { display: contents !important; }\n    .bubble-icon-container { position: absolute; margin: 0 !important; background: none !important; pointer-events: auto; --mdc-icon-size: 28px; }\n    .bubble-main-icon { color: var(--primary-text-color) !important; opacity: 1 !important; }\n    .bubble-name-container { position: absolute !important; inset: 14px 18px 14px !important; margin: 0 !important; line-height: 1.3; }\n    .bubble-name { font-size: 15px !important; line-height: 20px; font-weight: 600; }\n    .bubble-sub-button-container { position: absolute; top: 12px; margin: 0 !important; padding: 0 !important; }\n  `;\n  if (layout === 'text') return shared + `\n    .bubble-icon-container { top: 11px; left: 12px; }\n    .bubble-name-container { justify-content: flex-end !important; }\n    .bubble-state { font-size: 14px !important; line-height: 19px; opacity: 1; }\n    .bubble-sub-button-container { right: 12px; }\n    .bubble-sub-button { height: 44px !important; min-width: 44px !important; width: 44px; padding: 0 !important; justify-content: center;\n      border-radius: 50% !important; background-color: var(--cranberry-olive) !important; color: var(--cranberry-on-accent) !important; }\n  `;\n  if (layout === 'people') return shared + `\n    .bubble-icon-container { display: none !important; }\n    .bubble-name-container { justify-content: flex-end !important; }\n    .bubble-state { display: none !important; }\n    .bubble-sub-button-container { left: 14px; right: auto; gap: 0 !important; }\n    .bubble-sub-button-group { gap: 0 !important; }\n    .bubble-sub-button { height: 44px !important; min-width: 44px !important; width: 44px; padding: 0 !important; justify-content: center;\n      border-radius: 50% !important; box-shadow: 0 0 0 3px ${colour}; background-color: var(--cranberry-sub) !important; color: var(--primary-text-color) !important; }\n    .bubble-sub-button.background-on { background-color: var(--cranberry-accent) !important; color: var(--cranberry-on-accent) !important; }\n    .bubble-sub-button + .bubble-sub-button { margin-left: -6px !important; }\n  `;\n  return shared + `\n    .bubble-icon-container { top: 11px; right: 12px; }\n    .bubble-name-container { flex-direction: column-reverse !important; justify-content: space-between !important; }\n    .bubble-state { font-size: 32px !important; line-height: 38px; font-weight: 600; letter-spacing: -.01em; opacity: 1; white-space: nowrap !important; }\n  `;\n})()}\n"
+  }
+};
+
+const giveModules = () => {
+  for (const [moduleId, moduleData] of Object.entries(MODULES)) {
+    window.dispatchEvent(new CustomEvent('bubble-card-module-updated', { detail: { moduleId, moduleData } }));
+  }
+};
+/* Bubble Card empties its list when it (re)reads its own modules, so offer them again shortly after */
+let offers = [];
+const offerModules = () => {
+  offers.forEach(clearTimeout);
+  offers = [0, 300, 1000, 3000, 8000, 16000].map((ms) => setTimeout(giveModules, ms));
+};
+customElements.whenDefined('bubble-card').then(offerModules);
+document.addEventListener('yaml-modules-updated', offerModules);
+/* ---------- End of modules ---------- */
 
 if (!customElements.get(TAG)) {
   customElements.define(`${TAG}-editor`, CranberryHeroCardEditor);

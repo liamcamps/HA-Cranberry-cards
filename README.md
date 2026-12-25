@@ -42,7 +42,16 @@ There are no size settings. The card is as tall as its content, and when cards s
 
 Texts can contain `{name}`, `{time}`, `{duration}`, `{minutes}`, `{count}` and `{names}`, so you can write them in any language.
 
-### Good to know
+## Styling for Bubble Card
+
+This file also gives [Bubble Card](https://github.com/Clooos/Bubble-Card) the two modules that the Cranberry dashboard uses, each time a page loads. You don't have to import them, and they update together with the cards.
+
+- **Cranberry** gives active cards the right text and icon colours. It applies to every Bubble Card. To skip one card, open its **Modules** section and turn off **This card**.
+- **Cranberry tile** makes the square tiles beside the hero. You choose the layout and colour in the card's **Modules** section.
+
+Changes to the code of these two modules are replaced on the next page load. If a Bubble Card update ever breaks this, import the files from [bubble-modules](https://github.com/liamcamps/HA-Cranberry-theme/tree/main/bubble-modules) by hand.
+
+## Good to know
 
 - The card shows the name of the entity. A door sensor called "Back door" gives "Back door is open".
 - For finished chores, use an entity that turns `on` or gets a state such as `done`. You can change that list of states.
